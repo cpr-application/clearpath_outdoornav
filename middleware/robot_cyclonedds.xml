@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Robot-side Cyclone DDS profile. Install as /etc/clearpath/cyclonedds.xml (see README.md). -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <!-- Robot address that the remote PC uses to reach the robot. -->
+        <NetworkInterface address="192.168.131.1" />
+      </Interfaces>
+      <!-- Keep datagrams under the VPN MTU; IP fragments are dropped over the tunnel. -->
+      <MaxMessageSize>1400B</MaxMessageSize>
+      <MaxRexmitMessageSize>1400B</MaxRexmitMessageSize>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <!-- Must cover the robot's participant count; remote peers probe each index's port. -->
+      <MaxAutoParticipantIndex>120</MaxAutoParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>
