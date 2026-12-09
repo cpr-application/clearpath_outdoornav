@@ -26,6 +26,46 @@ class MissionManagerClient:
         self._delete_waypoint_client = self.node.create_client(DeleteById, f'{prefix}/delete_waypoint')
 
     # These calls spin the node until a response arrives, so call them outside of ROS callbacks.
+    def create_map_and_mission(self, map_name, map_points, mission_name, waypoints, default_radius, default_speed_limit):
+        network_map = self.create_map(map_name, map_points, default_radius, default_speed_limit)
+        if network_map is None:
+            return None
+        self.node.get_logger().info(f'[{LOGGING_NAME}] Created map {map_name}: {network_map.uuid}')
+
+        waypoint_ids = []
+        if self.is_map_valid(network_map.uuid):
+            for name, latitude, longitude in waypoints:
+                waypoint = self.create_waypoint(name, latitude, longitude)
+                if waypoint is None:
+                    break
+                waypoint_ids.append(waypoint.uuid)
+                self.node.get_logger().info(f'[{LOGGING_NAME}] Created waypoint {name}: {waypoint.uuid}')
+
+            if len(waypoint_ids) == len(waypoints):
+                mission = self.create_mission(mission_name, waypoint_ids)
+                if mission is not None:
+                    return network_map, mission
+
+        for waypoint_id in reversed(waypoint_ids):
+            if not self.delete_waypoint(waypoint_id):
+                self.node.get_logger().error(f'[{LOGGING_NAME}] Failed to delete waypoint {waypoint_id}')
+        if not self.delete_map(network_map.uuid):
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Failed to delete map {network_map.uuid}')
+        return None
+
+    def is_map_valid(self, map_id) -> bool:
+        map_state = self.validate_map(map_id)
+        if map_state is None:
+            return False
+        if not map_state.exists or map_state.num_subgraphs != 1 or map_state.disconnected_point_ids:
+            self.node.get_logger().error(
+                f'[{LOGGING_NAME}] Map is invalid (exists: {map_state.exists}, subgraphs: {map_state.num_subgraphs}, '
+                f'disconnected points: {list(map_state.disconnected_point_ids)})')
+            return False
+        if map_state.size_exceeded:
+            self.node.get_logger().warning(f'[{LOGGING_NAME}] Map is too large to be fully validated')
+        return True
+
     def create_map(self, name, points, default_radius, default_speed_limit, symmetrical=True):
         req = CreateMap.Request()
         req.name = name

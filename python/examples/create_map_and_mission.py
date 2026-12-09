@@ -50,59 +50,20 @@ class CreateMapAndMission(Node):
         super().__init__('create_map_and_mission', namespace=namespace)
 
         self._mission_manager = MissionManagerClient(self)
-        self._map_id = ''
-        self._waypoint_ids = []
 
     def create(self) -> bool:
-        network_map = self._mission_manager.create_map(MAP_NAME, MAP_POINTS, DEFAULT_RADIUS, DEFAULT_SPEED_LIMIT)
-        if network_map is None:
-            return False
-        self._map_id = network_map.uuid
-        self.get_logger().info(f'[{LOGGING_NAME}] Created map {MAP_NAME}: {self._map_id}')
-
-        if not self.validate_map():
-            self.cleanup()
+        result = self._mission_manager.create_map_and_mission(
+            MAP_NAME, MAP_POINTS, MISSION_NAME, WAYPOINTS, DEFAULT_RADIUS, DEFAULT_SPEED_LIMIT)
+        if result is None:
             return False
 
-        for name, latitude, longitude in WAYPOINTS:
-            waypoint = self._mission_manager.create_waypoint(name, latitude, longitude)
-            if waypoint is None:
-                self.cleanup()
-                return False
-            self._waypoint_ids.append(waypoint.uuid)
-            self.get_logger().info(f'[{LOGGING_NAME}] Created waypoint {name}: {waypoint.uuid}')
-
-        mission = self._mission_manager.create_mission(MISSION_NAME, self._waypoint_ids)
-        if mission is None:
-            self.cleanup()
-            return False
-
+        network_map, mission = result
         self.get_logger().info(f"""[{LOGGING_NAME}]
 --- Created ---
-Map ID: {self._map_id}
+Map ID: {network_map.uuid}
 Mission ID: {mission.uuid}
 """)
         return True
-
-    def validate_map(self) -> bool:
-        map_state = self._mission_manager.validate_map(self._map_id)
-        if map_state is None:
-            return False
-        if not map_state.exists or map_state.num_subgraphs != 1 or map_state.disconnected_point_ids:
-            self.get_logger().error(
-                f'[{LOGGING_NAME}] Map is invalid (exists: {map_state.exists}, subgraphs: {map_state.num_subgraphs}, '
-                f'disconnected points: {list(map_state.disconnected_point_ids)})')
-            return False
-        if map_state.size_exceeded:
-            self.get_logger().warning(f'[{LOGGING_NAME}] Map is too large to be fully validated')
-        return True
-
-    def cleanup(self):
-        for waypoint_id in reversed(self._waypoint_ids):
-            if not self._mission_manager.delete_waypoint(waypoint_id):
-                self.get_logger().error(f'[{LOGGING_NAME}] Failed to delete waypoint {waypoint_id}')
-        if self._map_id and not self._mission_manager.delete_map(self._map_id):
-            self.get_logger().error(f'[{LOGGING_NAME}] Failed to delete map {self._map_id}')
 
 
 def main(args=None):
