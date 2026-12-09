@@ -49,6 +49,7 @@ setup(
             'start_recording = endpoints.logger.start_recording:main',
             'stop_recording = endpoints.logger.stop_recording:main',
             ## Example entry points
+            'create_map_and_mission = examples.create_map_and_mission:main',
             'mission_looped = examples.mission_looped:main',
             'mission_w_return_to_dock = examples.mission_w_return_to_dock:main',
             'mission_w_monitoring = examples.mission_w_monitoring:main',
