@@ -51,6 +51,7 @@ setup(
             ## Example entry points
             'mission_looped = examples.mission_looped:main',
             'mission_w_return_to_dock = examples.mission_w_return_to_dock:main',
+            'mission_scheduled = examples.mission_scheduled:main',
             'mission_w_monitoring = examples.mission_w_monitoring:main',
         ],
     },
