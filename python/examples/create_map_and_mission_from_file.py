@@ -48,7 +48,7 @@ the map is created, it deletes the map and waypoints it created and exits with
 an error.
 """
 from clearpath_config.common.utils.yaml import read_yaml
-from clearpath_outdoornav_api_lib.mission_file_reader import read_map_and_waypoints
+from clearpath_outdoornav_api_lib.file_reader import read_path, read_points
 from clearpath_outdoornav_api_lib.mission_manager_client import MissionManagerClient
 import rclpy
 from rclpy.node import Node
@@ -75,7 +75,9 @@ class CreateMapAndMissionFromFile(Node):
         if DEFAULT_RADIUS <= 0 or DEFAULT_SPEED_LIMIT <= 0:
             raise ValueError('DEFAULT_RADIUS and DEFAULT_SPEED_LIMIT must be greater than 0')
 
-        self._map_points, self._waypoints = read_map_and_waypoints(MISSION_FILE)
+        self._map_points = read_path(MISSION_FILE, csv_prefix='map', key='map_points', label='map path')
+        self._waypoints = read_points(
+            MISSION_FILE, csv_prefix='waypoint', key='waypoints', default_name='Waypoint', label='waypoint')
 
         super().__init__('create_map_and_mission_from_file', namespace=namespace)
 

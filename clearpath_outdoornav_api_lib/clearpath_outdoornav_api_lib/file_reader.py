@@ -11,29 +11,62 @@ import yaml
 SUPPORTED_EXTENSIONS = ('.csv', '.yaml', '.yml', '.json', '.geojson', '.kml', '.gpx')
 
 
-def read_map_and_waypoints(path):
+def read_path(path, csv_prefix='path', key='path_points', label='path'):
+    """
+    Read an ordered latitude/longitude path from a file.
+
+    CSV files use {csv_prefix}_latitude and {csv_prefix}_longitude columns.
+    YAML/JSON files use a {key} list of latitude/longitude mappings. GeoJSON and
+    KML files must contain exactly one LineString, and GPX files must contain
+    exactly one track segment or route.
+    """
     path = os.path.expanduser(path)
     extension = _get_extension(path)
     if extension == '.csv':
-        points, waypoints = _read_csv_map_and_waypoints(path)
+        points = _read_csv_path(path, csv_prefix, label)
     elif extension in ('.yaml', '.yml', '.json'):
-        data = _read_structured_file(path)
-        points = [_read_coordinate(item, f'map_points[{i}]', path)
-                  for i, item in enumerate(_read_list(data, 'map_points', path))]
-        waypoints = [_read_named_coordinate(item, i, f'waypoints[{i - 1}]', path)
-                     for i, item in enumerate(_read_list(data, 'waypoints', path), 1)]
+        points = [_read_coordinate(item, f'{key}[{i}]', path)
+                  for i, item in enumerate(_read_list(_read_structured_file(path), key, path))]
     elif extension == '.geojson':
-        points, waypoints = _read_geojson_map_points(path), _read_geojson_waypoints(path)
+        points = _read_geojson_path(path, label)
     elif extension == '.kml':
-        points, waypoints = _read_kml_map_points(path), _read_kml_waypoints(path)
+        points = _read_kml_path(path, label)
     else:
-        points, waypoints = _read_gpx_map_points(path), _read_gpx_waypoints(path)
+        points = _read_gpx_path(path, label)
 
     if len(points) < 2:
-        raise ValueError(f'{path}: map must contain at least 2 points')
-    if not waypoints:
-        raise ValueError(f'{path}: file must contain at least 1 waypoint')
-    return points, waypoints
+        raise ValueError(f'{path}: {label} must contain at least 2 points')
+    return points
+
+
+def read_points(path, csv_prefix='point', key='points', default_name='Point', label='point'):
+    """
+    Read named latitude/longitude points from a file.
+
+    CSV files use {csv_prefix}_latitude, {csv_prefix}_longitude and optional
+    {csv_prefix}_name columns. YAML/JSON files use a {key} list of mappings with
+    latitude, longitude and optional name fields. GeoJSON files use Point
+    features, KML files use Point placemarks, and GPX files use wpt elements.
+    Missing names are generated from default_name.
+    """
+    path = os.path.expanduser(path)
+    extension = _get_extension(path)
+    if extension == '.csv':
+        points = _read_csv_points(path, csv_prefix, default_name, label)
+    elif extension in ('.yaml', '.yml', '.json'):
+        items = _read_list(_read_structured_file(path), key, path)
+        points = [_read_named_coordinate(item, f'{default_name} {i}', f'{key}[{i - 1}]', path)
+                  for i, item in enumerate(items, 1)]
+    elif extension == '.geojson':
+        points = _read_geojson_points(path, default_name)
+    elif extension == '.kml':
+        points = _read_kml_points(path, default_name)
+    else:
+        points = _read_gpx_points(path, default_name)
+
+    if not points:
+        raise ValueError(f'{path}: file must contain at least 1 {label}')
+    return points
 
 
 def _get_extension(path):
@@ -63,9 +96,9 @@ def _read_coordinate(item, location, path):
     return _validate_coordinate(item.get('latitude'), item.get('longitude'), location, path)
 
 
-def _read_named_coordinate(item, index, location, path):
+def _read_named_coordinate(item, default_name, location, path):
     latitude, longitude = _read_coordinate(item, location, path)
-    name = str(item.get('name') or '').strip() or f'Waypoint {index}'
+    name = str(item.get('name') or '').strip() or default_name
     return name, latitude, longitude
 
 
@@ -88,27 +121,34 @@ def _read_csv(path, required_columns):
         return rows
 
 
-def _read_csv_map_and_waypoints(path):
+def _read_csv_path(path, prefix, label):
+    latitude_column = f'{prefix}_latitude'
+    longitude_column = f'{prefix}_longitude'
     points = []
-    waypoints = []
-    columns = ('map_latitude', 'map_longitude', 'waypoint_latitude', 'waypoint_longitude')
-    for line, row in _read_csv(path, columns):
-        location = f'row {line}'
-        if row.get('map_latitude') or row.get('map_longitude'):
-            points.append(_validate_coordinate(row.get('map_latitude'), row.get('map_longitude'), f'{location} map point', path))
+    for line, row in _read_csv(path, (latitude_column, longitude_column)):
+        if row.get(latitude_column) or row.get(longitude_column):
+            points.append(_validate_coordinate(
+                row.get(latitude_column), row.get(longitude_column), f'row {line} {label}', path))
+    return points
 
-        if row.get('waypoint_name') or row.get('waypoint_latitude') or row.get('waypoint_longitude'):
+
+def _read_csv_points(path, prefix, default_name, label):
+    name_column = f'{prefix}_name'
+    latitude_column = f'{prefix}_latitude'
+    longitude_column = f'{prefix}_longitude'
+    points = []
+    for line, row in _read_csv(path, (latitude_column, longitude_column)):
+        if row.get(name_column) or row.get(latitude_column) or row.get(longitude_column):
             latitude, longitude = _validate_coordinate(
-                row.get('waypoint_latitude'), row.get('waypoint_longitude'), f'{location} waypoint', path)
-            name = row.get('waypoint_name') or f'Waypoint {len(waypoints) + 1}'
-            waypoints.append((name, latitude, longitude))
-    return points, waypoints
+                row.get(latitude_column), row.get(longitude_column), f'row {line} {label}', path)
+            points.append((row.get(name_column) or f'{default_name} {len(points) + 1}', latitude, longitude))
+    return points
 
 
 def _read_structured_file(path):
     with open(path, encoding='utf-8') as f:
         try:
-            return json.load(f) if path.lower().endswith('.json') else yaml.safe_load(f)
+            return json.load(f) if path.lower().endswith(('.json', '.geojson')) else yaml.safe_load(f)
         except (json.JSONDecodeError, yaml.YAMLError) as e:
             raise ValueError(f'{path}: invalid file: {e}') from None
 
@@ -134,14 +174,14 @@ def _read_geojson_coordinate(coordinate, location, path):
     return _validate_coordinate(coordinate[1], coordinate[0], location, path)
 
 
-def _read_geojson_map_points(path):
+def _read_geojson_path(path, label):
     line_strings = [
         (i, feature['geometry']) for i, feature in enumerate(_read_geojson_features(path))
         if isinstance(feature, dict) and isinstance(feature.get('geometry'), dict) and
         feature['geometry'].get('type') == 'LineString'
     ]
     if len(line_strings) != 1:
-        raise ValueError(f'{path}: GeoJSON must contain exactly 1 LineString map path')
+        raise ValueError(f'{path}: GeoJSON must contain exactly 1 LineString {label}')
 
     feature_index, geometry = line_strings[0]
     coordinates = geometry.get('coordinates')
@@ -151,8 +191,8 @@ def _read_geojson_map_points(path):
             for i, coordinate in enumerate(coordinates)]
 
 
-def _read_geojson_waypoints(path):
-    waypoints = []
+def _read_geojson_points(path, default_name):
+    points = []
     for i, feature in enumerate(_read_geojson_features(path)):
         geometry = feature.get('geometry') if isinstance(feature, dict) else None
         if not isinstance(geometry, dict) or geometry.get('type') != 'Point':
@@ -160,9 +200,9 @@ def _read_geojson_waypoints(path):
 
         latitude, longitude = _read_geojson_coordinate(geometry.get('coordinates'), f'features[{i}]', path)
         properties = feature.get('properties') if isinstance(feature.get('properties'), dict) else {}
-        name = str(properties.get('name') or '').strip() or f'Waypoint {len(waypoints) + 1}'
-        waypoints.append((name, latitude, longitude))
-    return waypoints
+        name = str(properties.get('name') or '').strip() or f'{default_name} {len(points) + 1}'
+        points.append((name, latitude, longitude))
+    return points
 
 
 def _read_xml(path):
@@ -203,35 +243,35 @@ def _read_kml_coordinates(element, location, path):
     return points
 
 
-def _read_kml_map_points(path):
+def _read_kml_path(path, label):
     line_strings = _descendants(_read_xml(path), 'LineString')
     if len(line_strings) != 1:
-        raise ValueError(f'{path}: KML must contain exactly 1 LineString map path')
+        raise ValueError(f'{path}: KML must contain exactly 1 LineString {label}')
     return _read_kml_coordinates(line_strings[0], 'LineString', path)
 
 
-def _read_kml_waypoints(path):
-    waypoints = []
+def _read_kml_points(path, default_name):
+    points = []
     for i, placemark in enumerate(_descendants(_read_xml(path), 'Placemark')):
         for point in _descendants(placemark, 'Point'):
             coordinates = _read_kml_coordinates(point, f'Placemark[{i}].Point', path)
             if len(coordinates) != 1:
                 raise ValueError(f'{path}: Placemark[{i}].Point: expected exactly 1 coordinate')
-            name = _child_text(placemark, 'name') or f'Waypoint {len(waypoints) + 1}'
-            waypoints.append((name, *coordinates[0]))
-    return waypoints
+            name = _child_text(placemark, 'name') or f'{default_name} {len(points) + 1}'
+            points.append((name, *coordinates[0]))
+    return points
 
 
 def _read_gpx_point(element, location, path):
     return _validate_coordinate(element.get('lat'), element.get('lon'), location, path)
 
 
-def _read_gpx_map_points(path):
+def _read_gpx_path(path, label):
     root = _read_xml(path)
     track_segments = [segment for track in _children(root, 'trk') for segment in _children(track, 'trkseg')]
     routes = _children(root, 'rte')
     if len(track_segments) + len(routes) != 1:
-        raise ValueError(f'{path}: GPX must contain exactly 1 track segment or route for the map path')
+        raise ValueError(f'{path}: GPX must contain exactly 1 track segment or route for the {label}')
 
     if track_segments:
         return [_read_gpx_point(point, f'trkseg.trkpt[{i}]', path)
@@ -239,9 +279,9 @@ def _read_gpx_map_points(path):
     return [_read_gpx_point(point, f'rte.rtept[{i}]', path) for i, point in enumerate(_children(routes[0], 'rtept'))]
 
 
-def _read_gpx_waypoints(path):
-    waypoints = []
+def _read_gpx_points(path, default_name):
+    points = []
     for i, point in enumerate(_children(_read_xml(path), 'wpt'), 1):
         latitude, longitude = _read_gpx_point(point, f'wpt[{i - 1}]', path)
-        waypoints.append((_child_text(point, 'name') or f'Waypoint {i}', latitude, longitude))
-    return waypoints
+        points.append((_child_text(point, 'name') or f'{default_name} {i}', latitude, longitude))
+    return points
