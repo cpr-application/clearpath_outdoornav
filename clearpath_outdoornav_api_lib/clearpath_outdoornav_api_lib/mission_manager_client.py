@@ -1,13 +1,17 @@
 #!/usr/bin/python3
 
+import math
+
 from clearpath_mission_manager_msgs.msg import MapEdgeReq
 from clearpath_mission_manager_msgs.srv import (
-    CreateMap, CreateNetworkMission, CreateWaypoint, DeleteById, ValidateMap)
-from clearpath_navigation_msgs.msg import MapPoint
+    CreateMap, CreateNetworkMission, CreateWaypoint, DeleteById, GetMap, UpdateMapEdges, ValidateMap)
+from clearpath_navigation_msgs.msg import MapEdge, MapPoint
 import rclpy
 from rclpy.node import Node
 
 LOGGING_NAME = 'MissionManagerClient'
+
+EDGE_PROPERTIES = ('radius', 'speed_limit', 'cost_factor')
 
 
 class MissionManagerClient:
@@ -18,6 +22,8 @@ class MissionManagerClient:
         prefix = f'/{namespace}/mission_manager' if namespace else 'mission_manager'
 
         self._create_map_client = self.node.create_client(CreateMap, f'{prefix}/create_map')
+        self._get_map_client = self.node.create_client(GetMap, f'{prefix}/get_map')
+        self._update_map_edges_client = self.node.create_client(UpdateMapEdges, f'{prefix}/update_map_edges')
         self._validate_map_client = self.node.create_client(ValidateMap, f'{prefix}/validate_map')
         self._create_waypoint_client = self.node.create_client(CreateWaypoint, f'{prefix}/create_waypoint')
         self._create_mission_client = self.node.create_client(CreateNetworkMission, f'{prefix}/create_mission')
@@ -91,7 +97,57 @@ class MissionManagerClient:
             return None
         return response.result
 
-    def validate_map(self, map_id):
+    def get_map(self, map_id):
+        response = self._call(self._get_map_client, GetMap.Request(uuid=map_id))
+        if response is None:
+            return None
+        if response.map.uuid != map_id:
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Map {map_id} was not found')
+            return None
+        return response.map
+
+    def update_map_edge_property(self, map_id, property_name, value):
+        if property_name not in EDGE_PROPERTIES:
+            raise ValueError(f'property_name must be one of {", ".join(EDGE_PROPERTIES)}')
+        value = float(value)
+        if not math.isfinite(value):
+            raise ValueError('value must be a finite number')
+        if property_name in ('radius', 'speed_limit') and value <= 0.0:
+            raise ValueError(f'{property_name} must be greater than 0')
+        if property_name == 'cost_factor' and not MapEdge.MIN_COST_FACTOR < value <= MapEdge.MAX_COST_FACTOR:
+            raise ValueError(f'cost_factor must be greater than {MapEdge.MIN_COST_FACTOR} and at most {MapEdge.MAX_COST_FACTOR}')
+
+        network_map = self.get_map(map_id)
+        if network_map is None:
+            return None
+        if not network_map.connections:
+            self.node.get_logger().warning(f'[{LOGGING_NAME}] Map {map_id} has no edges to update')
+            return 0
+
+        # The service updates radius, speed limit and cost factor together, so send the unchanged values too.
+        req = UpdateMapEdges.Request()
+        req.map_id = map_id
+        req.uuids = [edge.uuid for edge in network_map.connections]
+        req.radii = [value if property_name == 'radius' else edge.radius for edge in network_map.connections]
+        req.speed_limits = [value if property_name == 'speed_limit' else edge.speed_limit for edge in network_map.connections]
+        req.cost_factors = [value if property_name == 'cost_factor' else edge.cost_factor for edge in network_map.connections]
+
+        response = self._call(self._update_map_edges_client, req)
+        if response is None:
+            return None
+
+        expected_edges = {
+            edge_id: (radius, speed_limit, cost_factor)
+            for edge_id, radius, speed_limit, cost_factor in zip(req.uuids, req.radii, req.speed_limits, req.cost_factors)
+        }
+        updated_edges = {edge.uuid: (edge.radius, edge.speed_limit, edge.cost_factor) for edge in response.result}
+        if updated_edges.keys() != expected_edges.keys() or any(
+                not all(math.isclose(actual, expected, rel_tol=1e-6, abs_tol=1e-6)
+                        for actual, expected in zip(updated_edges[edge_id], expected_values))
+                for edge_id, expected_values in expected_edges.items()):
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Map edges were not updated as requested')
+            return None
+        return len(response.result)
         response = self._call(self._validate_map_client, ValidateMap.Request(uuid=map_id))
         return None if response is None else response.state
 

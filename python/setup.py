@@ -49,6 +49,7 @@ setup(
             'start_recording = endpoints.logger.start_recording:main',
             'stop_recording = endpoints.logger.stop_recording:main',
             ## Example entry points
+            'bulk_update_map_edges = examples.bulk_update_map_edges:main',
             'create_map_and_mission = examples.create_map_and_mission:main',
             'create_map_and_mission_from_file = examples.create_map_and_mission_from_file:main',
             'mission_looped = examples.mission_looped:main',
