@@ -12,8 +12,9 @@ LOGGING_NAME = 'MissionExecutor'
 
 class MissionExecutor(Node):
 
-    def __init__(self, node: Node, namespace: str = ""):
+    def __init__(self, node: Node, namespace: str = "", shutdown_on_failure: bool = True):
         self.node = node
+        self._shutdown_on_failure = shutdown_on_failure
         mission_action_name = f'/{namespace}/autonomy/mission' if namespace else 'autonomy/mission'
         mission_from_goal_action_name = f'/{namespace}/autonomy/mission_from_goal' if namespace else 'autonomy/mission_from_goal'
 
@@ -125,8 +126,9 @@ class MissionExecutor(Node):
                 self._mission_completed = True
             else:
                 self.node.get_logger().info(f'[{LOGGING_NAME}] [Mission Goal Result] Succeeded! Result: Robot failed to complete mission')
-                self.node.destroy_node()
-                rclpy.shutdown()
+                if self._shutdown_on_failure:
+                    self.node.destroy_node()
+                    rclpy.shutdown()
 
         elif status == GoalStatus.STATUS_CANCELED:
             self.node.get_logger().info(f'[{LOGGING_NAME}] [Mission Goal Result] Cancelled!')
@@ -204,8 +206,9 @@ class MissionExecutor(Node):
                 self._mission_completed = True
             else:
                 self.node.get_logger().info(f'[{LOGGING_NAME}] [Mission from goal Goal Result] Succeeded! Result: Robot failed to complete mission')
-                self.node.destroy_node()
-                rclpy.shutdown()
+                if self._shutdown_on_failure:
+                    self.node.destroy_node()
+                    rclpy.shutdown()
 
         elif status == GoalStatus.STATUS_CANCELED:
             self.node.get_logger().info(f'[{LOGGING_NAME}] [Mission from goal Goal Result] Cancelled!')

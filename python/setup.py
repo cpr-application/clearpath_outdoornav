@@ -53,6 +53,7 @@ setup(
             'create_map_and_mission = examples.create_map_and_mission:main',
             'create_map_and_mission_from_file = examples.create_map_and_mission_from_file:main',
             'mission_looped = examples.mission_looped:main',
+            'mission_w_recording = examples.mission_w_recording:main',
             'mission_w_return_to_dock = examples.mission_w_return_to_dock:main',
             'mission_w_monitoring = examples.mission_w_monitoring:main',
         ],

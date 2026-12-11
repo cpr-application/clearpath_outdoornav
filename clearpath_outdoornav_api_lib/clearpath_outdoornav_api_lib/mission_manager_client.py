@@ -4,9 +4,10 @@ import math
 
 from clearpath_mission_manager_msgs.msg import MapEdgeReq
 from clearpath_mission_manager_msgs.srv import (
-    CreateMap, CreateNetworkMission, CreateWaypoint, DeleteById, GetMap, UpdateMapEdges, ValidateMap)
+    CreateMap, CreateNetworkMission, CreateWaypoint, DeleteById, GetAllTasks, GetMap, GetNetworkMission,
+    UpdateMapEdges, UpdateNetworkMission, ValidateMap)
 from clearpath_navigation_msgs.msg import MapEdge, MapPoint
-import rclpy
+from clearpath_outdoornav_api_lib.service_utils import call_service
 from rclpy.node import Node
 
 LOGGING_NAME = 'MissionManagerClient'
@@ -27,6 +28,9 @@ class MissionManagerClient:
         self._validate_map_client = self.node.create_client(ValidateMap, f'{prefix}/validate_map')
         self._create_waypoint_client = self.node.create_client(CreateWaypoint, f'{prefix}/create_waypoint')
         self._create_mission_client = self.node.create_client(CreateNetworkMission, f'{prefix}/create_mission')
+        self._get_mission_client = self.node.create_client(GetNetworkMission, f'{prefix}/get_mission')
+        self._update_mission_client = self.node.create_client(UpdateNetworkMission, f'{prefix}/update_mission')
+        self._get_all_tasks_client = self.node.create_client(GetAllTasks, f'{prefix}/get_all_tasks')
         self._delete_map_client = self.node.create_client(DeleteById, f'{prefix}/delete_map')
         self._delete_mission_client = self.node.create_client(DeleteById, f'{prefix}/delete_mission')
         self._delete_waypoint_client = self.node.create_client(DeleteById, f'{prefix}/delete_waypoint')
@@ -188,6 +192,53 @@ class MissionManagerClient:
             return None
         return response.result
 
+    def get_mission(self, mission_id):
+        response = self._call(self._get_mission_client, GetNetworkMission.Request(uuid=mission_id))
+        if response is None:
+            return None
+        if response.mission.uuid != mission_id:
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Mission {mission_id} was not found')
+            return None
+        return response.mission
+
+    def set_mission_tasks(self, mission, on_start_ids, on_stop_ids):
+        # The service replaces every mission field, so the mission's other values are sent back unchanged.
+        req = UpdateNetworkMission.Request()
+        req.uuid = mission.uuid
+        req.name = mission.name
+        req.onav_config = mission.onav_config
+        req.waypoint_ids = [waypoint.uuid for waypoint in mission.waypoints]
+        req.on_start_ids = list(on_start_ids)
+        req.on_stop_ids = list(on_stop_ids)
+        req.return_to_dock_enabled = mission.return_to_dock_enabled
+        req.return_to_dock_id = mission.return_to_dock_id
+        req.return_to_dock_battery_level = mission.return_to_dock_battery_level
+        req.resume_mission_battery_level = mission.resume_mission_battery_level
+        req.replan_enabled = mission.replan_enabled
+
+        response = self._call(self._update_mission_client, req)
+        if response is None:
+            return False
+        result = response.result
+        if (result.uuid != mission.uuid or [task.uuid for task in result.on_start] != req.on_start_ids or
+                [task.uuid for task in result.on_stop] != req.on_stop_ids or
+                [waypoint.uuid for waypoint in result.waypoints] != req.waypoint_ids):
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Mission {mission.uuid} tasks were not updated as requested')
+            return False
+        return True
+
+    def get_all_tasks(self):
+        response = self._call(self._get_all_tasks_client, GetAllTasks.Request())
+        return None if response is None else list(response.tasks)
+
+    def find_task(self, tasks, name):
+        matches = [task for task in tasks if task.name == name]
+        if len(matches) != 1:
+            problem = 'was not found' if not matches else f'matches {len(matches)} tasks'
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Task name "{name}" {problem}')
+            return None
+        return matches[0]
+
     def delete_map(self, map_id) -> bool:
         response = self._call(self._delete_map_client, DeleteById.Request(uuid=map_id))
         return response is not None and response.ok
@@ -201,19 +252,4 @@ class MissionManagerClient:
         return response is not None and response.ok
 
     def _call(self, client, request):
-        if not client.wait_for_service(timeout_sec=self._timeout_sec):
-            self.node.get_logger().error(f'[{LOGGING_NAME}] {client.srv_name} service not available!')
-            return None
-
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(self.node, future, timeout_sec=self._timeout_sec)
-        if not future.done():
-            client.remove_pending_request(future)
-            self.node.get_logger().error(f'[{LOGGING_NAME}] {client.srv_name} service call timed out')
-            return None
-
-        try:
-            return future.result()
-        except Exception as e:
-            self.node.get_logger().error(f'[{LOGGING_NAME}] {client.srv_name} service call failed: {e}')
-            return None
+        return call_service(self.node, client, request, self._timeout_sec, LOGGING_NAME)
