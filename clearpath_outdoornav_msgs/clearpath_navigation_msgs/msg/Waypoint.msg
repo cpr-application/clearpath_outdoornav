@@ -12,7 +12,8 @@ float64 latitude
 # The longitude (in degrees) of this Waypoint
 float64 longitude
 
-# The compass heading (in degrees) of this Waypoint
+# The heading of the robot at this Waypoint in radians, counter-clockwise from East (ROS REP-103)
+# Heading is disabled if this value is exactly -1
 float64 heading
 
 # A radius in meters indicating the acceptable radius from the target location
