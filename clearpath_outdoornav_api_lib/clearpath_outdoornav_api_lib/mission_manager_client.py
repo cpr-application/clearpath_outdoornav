@@ -37,30 +37,56 @@ class MissionManagerClient:
 
     # These calls spin the node until a response arrives, so call them outside of ROS callbacks.
     def create_map_and_mission(self, map_name, map_points, mission_name, waypoints, default_radius, default_speed_limit):
-        network_map = self.create_map(map_name, map_points, default_radius, default_speed_limit)
+        """
+        Create a map, a mission, or both, and return (map, mission).
+
+        Leave map_name empty to skip the map, or mission_name empty to skip the mission; the skipped item
+        is returned as None. Returns None if anything fails, after deleting everything this call created.
+        """
+        network_map = None
+        if map_name:
+            network_map = self.create_valid_map(map_name, map_points, default_radius, default_speed_limit)
+            if network_map is None:
+                return None
+
+        mission = None
+        if mission_name:
+            mission = self.create_mission_with_waypoints(mission_name, waypoints)
+            if mission is None:
+                if network_map is not None and not self.delete_map(network_map.uuid):
+                    self.node.get_logger().error(f'[{LOGGING_NAME}] Failed to delete map {network_map.uuid}')
+                return None
+        return network_map, mission
+
+    def create_valid_map(self, name, points, default_radius, default_speed_limit):
+        network_map = self.create_map(name, points, default_radius, default_speed_limit)
         if network_map is None:
             return None
-        self.node.get_logger().info(f'[{LOGGING_NAME}] Created map {map_name}: {network_map.uuid}')
+        self.node.get_logger().info(f'[{LOGGING_NAME}] Created map {name}: {network_map.uuid}')
 
-        waypoint_ids = []
         if self.is_map_valid(network_map.uuid):
-            for name, latitude, longitude in waypoints:
-                waypoint = self.create_waypoint(name, latitude, longitude)
-                if waypoint is None:
-                    break
-                waypoint_ids.append(waypoint.uuid)
-                self.node.get_logger().info(f'[{LOGGING_NAME}] Created waypoint {name}: {waypoint.uuid}')
+            return network_map
+        if not self.delete_map(network_map.uuid):
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Failed to delete map {network_map.uuid}')
+        return None
 
-            if len(waypoint_ids) == len(waypoints):
-                mission = self.create_mission(mission_name, waypoint_ids)
-                if mission is not None:
-                    return network_map, mission
+    def create_mission_with_waypoints(self, name, waypoints):
+        waypoint_ids = []
+        for waypoint_name, latitude, longitude in waypoints:
+            waypoint = self.create_waypoint(waypoint_name, latitude, longitude)
+            if waypoint is None:
+                break
+            waypoint_ids.append(waypoint.uuid)
+            self.node.get_logger().info(f'[{LOGGING_NAME}] Created waypoint {waypoint_name}: {waypoint.uuid}')
+
+        if len(waypoint_ids) == len(waypoints):
+            mission = self.create_mission(name, waypoint_ids)
+            if mission is not None:
+                return mission
 
         for waypoint_id in reversed(waypoint_ids):
             if not self.delete_waypoint(waypoint_id):
                 self.node.get_logger().error(f'[{LOGGING_NAME}] Failed to delete waypoint {waypoint_id}')
-        if not self.delete_map(network_map.uuid):
-            self.node.get_logger().error(f'[{LOGGING_NAME}] Failed to delete map {network_map.uuid}')
         return None
 
     def is_map_valid(self, map_id) -> bool:
@@ -152,6 +178,8 @@ class MissionManagerClient:
             self.node.get_logger().error(f'[{LOGGING_NAME}] Map edges were not updated as requested')
             return None
         return len(response.result)
+
+    def validate_map(self, map_id):
         response = self._call(self._validate_map_client, ValidateMap.Request(uuid=map_id))
         return None if response is None else response.state
 
