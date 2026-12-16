@@ -1,0 +1,13 @@
+# Sample input for create_map_and_mission_from_file.py
+# The map path is a closed loop: the last point repeats the first to close it.
+# The mission visits each corner of the loop and returns to the start.
+map_points:
+  - {latitude: 43.5006411, longitude: -80.5472351}
+  - {latitude: 43.5004707, longitude: -80.5471315}
+  - {latitude: 43.5005378, longitude: -80.5472172}
+  - {latitude: 43.5006411, longitude: -80.5472351}
+
+waypoints:
+  - {name: Waypoint 1, latitude: 43.5004707, longitude: -80.5471315}
+  - {name: Waypoint 2, latitude: 43.5005378, longitude: -80.5472172}
+  - {name: Waypoint 3, latitude: 43.5006411, longitude: -80.5472351}
