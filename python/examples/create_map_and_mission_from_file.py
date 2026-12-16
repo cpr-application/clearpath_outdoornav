@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """
-Create a map and a mission from a file using the mission manager API.
+Create a map, a mission, or both from a file using the mission manager API.
 
-This example reads the map path and mission waypoints from MISSION_FILE. The
-file type is detected from its extension. It creates a map that connects each
-path point to the next point in both directions, checks that the map is
-connected, creates the waypoints, and creates a mission that visits the
-waypoints in file order. Place each waypoint on or near the map path so the
-robot can plan a route to it.
+Set MAP_NAME to create a map, MISSION_NAME to create a mission, or both to
+create both. Leave a name empty to skip that item. The example only reads what
+it needs from MISSION_FILE, so a file for a map only needs the map path and a
+file for a mission only needs the waypoints. The file type is detected from its
+extension.
+
+Map: creates a map that connects each path point to the next point in both
+directions, and checks that the map is connected.
+
+Mission: creates the waypoints and a mission that visits them in file order.
+Place each waypoint on or near a map path so the robot can plan a route to it.
+When creating only a mission, use it with the map its waypoints are on.
 
 To close a loop, repeat the first point at the end of the path; repeated
 points are joined to the existing point instead of being added again. Every
@@ -50,10 +56,9 @@ Sample CSV, YAML and JSON files that create a closed-loop map and a mission are
 installed with this package in:
     ~/onav_ws/install/clearpath_outdoornav_python_api/share/clearpath_outdoornav_python_api/sample_files/
 
-The example prints the map and mission UUIDs when it finishes, which can be used
-with the mission endpoint or the other mission examples. If any step fails after
-the map is created, it deletes the map and waypoints it created and exits with
-an error.
+The example prints the UUIDs of what it created, which can be used with the
+mission endpoint or the other mission examples. If any step fails, it deletes
+everything it created and exits with an error.
 """
 from clearpath_config.common.utils.yaml import read_yaml
 from clearpath_outdoornav_api_lib.file_reader import read_path, read_points
@@ -65,7 +70,8 @@ LOGGING_NAME = 'CreateMapAndMissionFromFile'
 
 ROBOT_CONFIG_PATH = '/etc/clearpath/robot.yaml'
 
-# TODO: Enter the map and mission names and the input file path
+# TODO: Enter the input file path, and the name of the map, the mission, or both to create.
+#       Leave MAP_NAME or MISSION_NAME empty to skip creating that item.
 MAP_NAME = ''
 MISSION_NAME = ''
 MISSION_FILE = ''
@@ -76,25 +82,33 @@ DEFAULT_SPEED_LIMIT = 0.75  # [m/s]
 class CreateMapAndMissionFromFile(Node):
 
     def __init__(self, namespace):
-        if not MAP_NAME or not MISSION_NAME:
-            raise ValueError('Set MAP_NAME and MISSION_NAME before running the example')
+        if not MAP_NAME and not MISSION_NAME:
+            raise ValueError('Set MAP_NAME, MISSION_NAME, or both before running the example')
         if not MISSION_FILE:
             raise ValueError('Set MISSION_FILE before running the example')
-        if DEFAULT_RADIUS <= 0 or DEFAULT_SPEED_LIMIT <= 0:
-            raise ValueError('DEFAULT_RADIUS and DEFAULT_SPEED_LIMIT must be greater than 0')
 
-        self._map_points = read_path(MISSION_FILE, csv_prefix='map', key='map_points', label='map path')
-        self._waypoints = read_points(
-            MISSION_FILE, csv_prefix='waypoint', key='waypoints', default_name='Waypoint', label='waypoint')
+        self._map_points = []
+        if MAP_NAME:
+            if DEFAULT_RADIUS <= 0 or DEFAULT_SPEED_LIMIT <= 0:
+                raise ValueError('DEFAULT_RADIUS and DEFAULT_SPEED_LIMIT must be greater than 0')
+            self._map_points = read_path(MISSION_FILE, csv_prefix='map', key='map_points', label='map path')
+
+        self._waypoints = []
+        if MISSION_NAME:
+            self._waypoints = read_points(
+                MISSION_FILE, csv_prefix='waypoint', key='waypoints', default_name='Waypoint', label='waypoint')
 
         super().__init__('create_map_and_mission_from_file', namespace=namespace)
 
         self._mission_manager = MissionManagerClient(self)
 
     def create(self) -> bool:
-        self.get_logger().info(
-            f'[{LOGGING_NAME}] Read {len(self._map_points)} map points and '
-            f'{len(self._waypoints)} waypoints from {MISSION_FILE}')
+        read = []
+        if MAP_NAME:
+            read.append(f'{len(self._map_points)} map points')
+        if MISSION_NAME:
+            read.append(f'{len(self._waypoints)} waypoints')
+        self.get_logger().info(f'[{LOGGING_NAME}] Read {" and ".join(read)} from {MISSION_FILE}')
 
         result = self._mission_manager.create_map_and_mission(
             MAP_NAME, self._map_points, MISSION_NAME, self._waypoints, DEFAULT_RADIUS, DEFAULT_SPEED_LIMIT)
@@ -102,11 +116,12 @@ class CreateMapAndMissionFromFile(Node):
             return False
 
         network_map, mission = result
-        self.get_logger().info(f"""[{LOGGING_NAME}]
---- Created ---
-Map ID: {network_map.uuid}
-Mission ID: {mission.uuid}
-""")
+        report = f'[{LOGGING_NAME}]\n--- Created ---\n'
+        if network_map is not None:
+            report += f'Map ID: {network_map.uuid}\n'
+        if mission is not None:
+            report += f'Mission ID: {mission.uuid}\n'
+        self.get_logger().info(report)
         return True
 
 
