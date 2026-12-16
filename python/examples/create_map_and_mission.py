@@ -8,6 +8,9 @@ no points) to skip it.
 
 Map: creates a map from MAP_POINTS, connecting each point to the next point in
 both directions, and checks that the map is connected.
+To close a loop, repeat the first point at the end of the path; repeated
+points are joined to the existing point instead of being added again. Every
+edge uses DEFAULT_RADIUS and DEFAULT_SPEED_LIMIT.
 
 Mission: creates the waypoints in WAYPOINTS and a mission that visits them in
 order. Place each waypoint on or near a map path so the robot can plan a route

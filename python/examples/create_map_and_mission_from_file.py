@@ -9,6 +9,10 @@ connected, creates the waypoints, and creates a mission that visits the
 waypoints in file order. Place each waypoint on or near the map path so the
 robot can plan a route to it.
 
+To close a loop, repeat the first point at the end of the path; repeated
+points are joined to the existing point instead of being added again. Every
+edge uses DEFAULT_RADIUS and DEFAULT_SPEED_LIMIT.
+
 All positions are latitude/longitude coordinates in WGS84 decimal degrees; x/y
 positions are not supported. Waypoint names are optional; missing names are
 generated as "Waypoint 1", "Waypoint 2", and so on.

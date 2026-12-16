@@ -108,13 +108,31 @@ class MissionManagerClient:
         req.default_radius = float(default_radius)
         req.default_speed_limit = float(default_speed_limit)
 
-        for i, (latitude, longitude) in enumerate(points):
-            req.points.append(MapPoint(uuid=str(i), latitude=float(latitude), longitude=float(longitude)))
+        # Repeated coordinates reuse the same map point, so a path that returns to an earlier point
+        # (e.g. a closed loop) connects to it instead of creating a duplicate point on top of it.
+        point_ids = {}
+        path_ids = []
+        for latitude, longitude in points:
+            coordinate = (float(latitude), float(longitude))
+            if coordinate not in point_ids:
+                point_ids[coordinate] = str(len(point_ids))
+                req.points.append(MapPoint(uuid=point_ids[coordinate], latitude=coordinate[0], longitude=coordinate[1]))
+            path_ids.append(point_ids[coordinate])
 
-        for i in range(len(points) - 1):
-            req.connections.append(MapEdgeReq(start_point_id=str(i), end_point_id=str(i + 1)))
-            if symmetrical:
-                req.connections.append(MapEdgeReq(start_point_id=str(i + 1), end_point_id=str(i)))
+        # The UI draws each edge using its own radius, so set the edge values instead of relying on the map defaults.
+        edges = []
+        for start_id, end_id in zip(path_ids, path_ids[1:]):
+            for edge in [(start_id, end_id), (end_id, start_id)] if symmetrical else [(start_id, end_id)]:
+                if edge[0] != edge[1] and edge not in edges:
+                    edges.append(edge)
+        for start_id, end_id in edges:
+            req.connections.append(MapEdgeReq(
+                start_point_id=start_id, end_point_id=end_id,
+                radius=req.default_radius, speed_limit=req.default_speed_limit))
+
+        if not req.connections:
+            self.node.get_logger().error(f'[{LOGGING_NAME}] Map needs at least 2 different points')
+            return None
 
         response = self._call(self._create_map_client, req)
         if response is None:
