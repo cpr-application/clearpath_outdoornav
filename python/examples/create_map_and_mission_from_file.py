@@ -46,6 +46,10 @@ names are read from each placemark's name.
 GPX (.gpx): use one track segment (trkseg) or route (rte) for the map path and
 wpt elements for waypoints. Waypoint names are read from each wpt's name.
 
+Sample CSV, YAML and JSON files that create a closed-loop map and a mission are
+installed with this package in:
+    ~/onav_ws/install/clearpath_outdoornav_python_api/share/clearpath_outdoornav_python_api/sample_files/
+
 The example prints the map and mission UUIDs when it finishes, which can be used
 with the mission endpoint or the other mission examples. If any step fails after
 the map is created, it deletes the map and waypoints it created and exits with
