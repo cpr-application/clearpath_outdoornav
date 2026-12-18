@@ -15,6 +15,8 @@ setup(
         (os.path.join('share', package_name), ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob(
             os.path.join('launch', '*.launch.py'))),
+        (os.path.join('share', package_name, 'sample_files'), glob(
+            os.path.join('examples', 'sample_files', '*'))),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -49,8 +51,13 @@ setup(
             'start_recording = endpoints.logger.start_recording:main',
             'stop_recording = endpoints.logger.stop_recording:main',
             ## Example entry points
+            'bulk_update_map_edges = examples.bulk_update_map_edges:main',
+            'create_map_and_mission = examples.create_map_and_mission:main',
+            'create_map_and_mission_from_file = examples.create_map_and_mission_from_file:main',
             'mission_looped = examples.mission_looped:main',
+            'mission_w_recording = examples.mission_w_recording:main',
             'mission_w_return_to_dock = examples.mission_w_return_to_dock:main',
+            'mission_scheduled = examples.mission_scheduled:main',
             'mission_w_monitoring = examples.mission_w_monitoring:main',
         ],
     },

@@ -1,0 +1,13 @@
+{
+  "map_points": [
+    {"latitude": 43.5006411, "longitude": -80.5472351},
+    {"latitude": 43.5004707, "longitude": -80.5471315},
+    {"latitude": 43.5005378, "longitude": -80.5472172},
+    {"latitude": 43.5006411, "longitude": -80.5472351}
+  ],
+  "waypoints": [
+    {"name": "Waypoint 1", "latitude": 43.5004707, "longitude": -80.5471315},
+    {"name": "Waypoint 2", "latitude": 43.5005378, "longitude": -80.5472172},
+    {"name": "Waypoint 3", "latitude": 43.5006411, "longitude": -80.5472351}
+  ]
+}
